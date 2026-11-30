@@ -69,7 +69,13 @@ export function reminderDay(
     >,
   now: Date
 ): Date | null {
-  if (task.notifyDaysBefore == null || !task.notifyTime || !task.dueDate || task.status === TaskStatus.done)
+  if (
+    task.notifyDaysBefore == null ||
+    !task.notifyTime ||
+    !task.dueDate ||
+    task.status === TaskStatus.done ||
+    task.status === TaskStatus.dropped
+  )
     return null;
   const local = localNow(now, task.notifyTimeZone ?? 'UTC');
   if (local.time < task.notifyTime) return null;

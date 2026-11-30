@@ -24,6 +24,49 @@ describe('TasksService.update completedAt', () => {
     expect(data.completedAt).toBeInstanceOf(Date);
   });
 
+  it('credits a triage leftover marked done to the day it was on Today', async () => {
+    (prisma.task.findUnique as jest.Mock).mockResolvedValue({
+      id: '1',
+      status: TaskStatus.needs_triage,
+      todayDate: new Date('2026-11-27T00:00:00Z'),
+    });
+    const data = await service.update('1', { status: TaskStatus.done });
+    expect(data.completedAt).toEqual(new Date('2026-11-27T12:00:00Z'));
+  });
+
+  it('stamps now for a triage leftover that never had a Today day', async () => {
+    (prisma.task.findUnique as jest.Mock).mockResolvedValue({
+      id: '1',
+      status: TaskStatus.needs_triage,
+      todayDate: null,
+    });
+    const before = Date.now();
+    const data = await service.update('1', { status: TaskStatus.done });
+    expect((data.completedAt as Date).getTime()).toBeGreaterThanOrEqual(before);
+  });
+
+  it('keeps a dropped leftover on the day it was on Today, not done', async () => {
+    const day = new Date('2026-11-27T00:00:00Z');
+    (prisma.task.findUnique as jest.Mock).mockResolvedValue({
+      id: '1',
+      status: TaskStatus.needs_triage,
+      todayDate: day,
+    });
+    const data = await service.update('1', { status: TaskStatus.dropped });
+    expect(data.completedAt).toBeNull();
+    expect('todayDate' in data).toBe(false);
+  });
+
+  it('gives a dropped task without a Today day the current day', async () => {
+    (prisma.task.findUnique as jest.Mock).mockResolvedValue({
+      id: '1',
+      status: TaskStatus.needs_triage,
+      todayDate: null,
+    });
+    const data = await service.update('1', { status: TaskStatus.dropped }, undefined, new Date('2026-11-30T15:00:00Z'));
+    expect(data.todayDate).toEqual(new Date('2026-11-30T00:00:00Z'));
+  });
+
   it('clears completedAt when a done task moves elsewhere', async () => {
     (prisma.task.findUnique as jest.Mock).mockResolvedValue({ id: '1', status: TaskStatus.done });
     const data = await service.update('1', { status: TaskStatus.today });
