@@ -10,8 +10,8 @@ import { hasOccurrenceOn, isOccurrenceDone } from '../tasks/recurrence.util';
 import { MAX_NOTIFY_DAYS_BEFORE } from '../tasks/reminder.util';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
-const priority = z.enum(['P1', 'P2', 'P3', 'P4']);
-const energy = z.enum(['low', 'medium', 'high']);
+const priority = z.enum(['high', 'medium', 'low']);
+const energy = z.enum(['light', 'moderate', 'heavy']);
 const date = day
   .optional()
   .describe("The user's current date (YYYY-MM-DD). Defaults to today in UTC; pass it if you know it.");
@@ -337,7 +337,7 @@ export class AgentToolkit {
         const areaName = task.areaId ? (await this.areaNames([b.id])).get(task.areaId) : undefined;
         const detail = [
           `to ${this.statusLabel(task)}`,
-          task.priority,
+          task.priority && `${task.priority[0].toUpperCase()}${task.priority.slice(1)} priority`,
           task.estimatedMinutes && `${task.estimatedMinutes}m`,
           areaName,
         ]

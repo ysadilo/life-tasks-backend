@@ -46,16 +46,15 @@ enum ActivityType {
 }
 
 enum Priority {
-  P1
-  P2
-  P3
-  P4
+  high
+  medium
+  low
 }
 
 enum Energy {
-  low
-  medium
-  high
+  light
+  moderate
+  heavy
 }
 
 enum Feeling {
@@ -343,7 +342,7 @@ model AgentAction {
   boardId      String?
   taskId       String?
   taskTitle    String?
-  // Free text shown after the title, e.g. "to Backlog · P2 · 30m · Social".
+  // Free text shown after the title, e.g. "to Backlog · High priority · 30m · Social".
   detail       String?
   createdAt    DateTime        @default(now())
 
