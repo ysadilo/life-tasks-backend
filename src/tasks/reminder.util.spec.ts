@@ -62,9 +62,9 @@ describe('notifyError', () => {
 
 describe('reminderBody', () => {
   it('speaks the device language, with Ukrainian plurals', () => {
-    expect(reminderBody(3, 'en')).toBe('Due in 3 days');
-    expect(reminderBody(1, 'uk')).toBe('Термін завтра');
-    expect(reminderBody(3, 'uk')).toBe('Термін через 3 дні');
-    expect(reminderBody(5, 'uk')).toBe('Термін через 5 днів');
+    expect(reminderBody(3, 'en')).toBe('Planned in 3 days');
+    expect(reminderBody(1, 'uk')).toBe('Заплановано на завтра');
+    expect(reminderBody(3, 'uk')).toBe('Заплановано через 3 дні');
+    expect(reminderBody(5, 'uk')).toBe('Заплановано через 5 днів');
   });
 });
