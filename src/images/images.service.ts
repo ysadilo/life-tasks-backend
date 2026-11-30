@@ -83,7 +83,7 @@ export class ImagesService {
   }
 
   /** Best effort: a leftover object is a few KB of storage, not worth failing the request for. */
-  private async remove(key: string) {
+  async remove(key: string) {
     try {
       const { client, bucket } = this.storage();
       await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
