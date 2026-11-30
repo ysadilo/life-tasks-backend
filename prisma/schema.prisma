@@ -282,6 +282,9 @@ model Task {
   recurrenceUnit               RecurrenceUnit?
   recurrenceEndDate            DateTime?
   completedDates               DateTime[]      @default([])
+  // Occurrence days skipped ("Skip today"): not done, just not happening — the day
+  // drops out of the series, so it's neither shown, reminded about nor flagged missed.
+  skippedDates                 DateTime[]      @default([])
   // Occurrence day(s) missed (past, unresolved, no occurrence today) surfaced in
   // Triage. In practice holds at most one entry — a new miss replaces the old.
   missedDates                  DateTime[]      @default([])

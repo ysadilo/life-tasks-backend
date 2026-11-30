@@ -73,6 +73,13 @@ interface RecurringTaskLike {
   recurrenceEndDate: Date | null;
   extraTodayDates?: Date[];
   completedDates?: Date[];
+  skippedDates?: Date[];
+}
+
+/** Was that day dropped from the series with "Skip today"? */
+export function isSkippedOn(task: RecurringTaskLike, day: Date): boolean {
+  const target = startOfUTCDay(day).getTime();
+  return (task.skippedDates ?? []).some((d) => startOfUTCDay(d).getTime() === target);
 }
 
 /** `day` is a UTC-midnight date. */
@@ -82,6 +89,7 @@ export function occursOn(task: RecurringTaskLike, day: Date): boolean {
   const d = startOfUTCDay(day);
   if (d < start) return false;
   if (task.recurrenceEndDate && d > startOfUTCDay(task.recurrenceEndDate)) return false;
+  if (isSkippedOn(task, d)) return false;
   return matchesRule(d, start, task);
 }
 

@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma, Recurrence, RecurrenceUnit, Task, TaskStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ResolveMissedAction, UpdateTaskDto } from './task.dto';
-import { customRecurrenceError, occursOn, previousOccurrenceBefore } from './recurrence.util';
+import { customRecurrenceError, isSkippedOn, occursOn, previousOccurrenceBefore } from './recurrence.util';
 import { notifyError } from './reminder.util';
 
 export interface FindTasksFilter {
@@ -108,7 +108,8 @@ export class TasksService {
 
     await Promise.all(
       recurring.map((task) => {
-        if (occursOn(task, day)) {
+        // A day skipped with "Skip today" was still dealt with today, so it doesn't surface an older miss.
+        if (occursOn(task, day) || isSkippedOn(task, day)) {
           if (task.missedDates.length === 0) return null;
           return this.prisma.task.update({ where: { id: task.id }, data: { missedDates: [] } });
         }
@@ -194,6 +195,10 @@ export class TasksService {
     }
     await this.assertAssignable(current.boardId, dto.assigneeId);
 
+    if (dto.occurrenceDate !== undefined && dto.occurrenceSkipped !== undefined) {
+      return this.skipOccurrence(current, dto.occurrenceDate, dto.occurrenceSkipped);
+    }
+
     if (dto.occurrenceDate !== undefined) {
       return this.toggleOccurrence(current.id, dto.occurrenceDate, dto.occurrenceDone ?? true, dto);
     }
@@ -202,7 +207,14 @@ export class TasksService {
       return this.resolveMissed(current, dto.resolveMissedAction);
     }
 
-    const { occurrenceDone: _od, occurrenceDate: _oda, occurrenceFeeling: _of, occurrenceMinutes: _om, ...rest } = dto;
+    const {
+      occurrenceDone: _od,
+      occurrenceDate: _oda,
+      occurrenceFeeling: _of,
+      occurrenceMinutes: _om,
+      occurrenceSkipped: _os,
+      ...rest
+    } = dto;
     let data: Prisma.TaskUncheckedUpdateInput = { ...rest };
 
     const recurrence = 'recurrence' in data ? data.recurrence : current.recurrence;
@@ -276,6 +288,19 @@ export class TasksService {
         break;
     }
     return this.prisma.task.update({ where: { id: task.id }, data });
+  }
+
+  /** Skipping drops the day from the series; a Triage "add to today" for that day goes with it. Un-skipping brings it back. */
+  private skipOccurrence(task: Task, isoDate: string, skipped: boolean) {
+    const day = startOfUTCDay(new Date(isoDate)).getTime();
+    const others = (dates: Date[]) => dates.filter((d) => startOfUTCDay(d).getTime() !== day);
+    return this.prisma.task.update({
+      where: { id: task.id },
+      data: {
+        skippedDates: skipped ? [...others(task.skippedDates), new Date(day)] : others(task.skippedDates),
+        ...(skipped && { extraTodayDates: others(task.extraTodayDates) }),
+      },
+    });
   }
 
   private async toggleOccurrence(

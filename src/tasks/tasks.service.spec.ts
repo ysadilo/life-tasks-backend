@@ -1,5 +1,6 @@
 import { Feeling, Recurrence, TaskStatus } from '@prisma/client';
 import { TasksService } from './tasks.service';
+import { occursOn } from './recurrence.util';
 import { PrismaService } from '../prisma/prisma.service';
 
 const prisma = {
@@ -86,6 +87,57 @@ describe('TasksService recurring series', () => {
     await service.update('1', { occurrenceDate: '2026-09-03', occurrenceDone: false });
     const data = (prisma.task.update as jest.Mock).mock.calls.at(-1)[0].data;
     expect(data.completedDates.map((d: Date) => d.toISOString())).toEqual(['2026-09-04T00:00:00.000Z']);
+  });
+
+  it('skips an occurrence day, dropping a forced Today for it, and un-skips it', async () => {
+    const day = new Date('2026-09-03T00:00:00.000Z');
+    (prisma.task.findUnique as jest.Mock).mockResolvedValue({
+      id: '1',
+      skippedDates: [],
+      extraTodayDates: [day],
+    });
+    await service.update('1', { occurrenceDate: '2026-09-03', occurrenceSkipped: true });
+    let data = (prisma.task.update as jest.Mock).mock.calls.at(-1)[0].data;
+    expect(data.skippedDates.map((d: Date) => d.toISOString())).toEqual([day.toISOString()]);
+    expect(data.extraTodayDates).toEqual([]);
+    expect(data.completedDates).toBeUndefined();
+
+    (prisma.task.findUnique as jest.Mock).mockResolvedValue({ id: '1', skippedDates: [day], extraTodayDates: [] });
+    await service.update('1', { occurrenceDate: '2026-09-03', occurrenceSkipped: false });
+    data = (prisma.task.update as jest.Mock).mock.calls.at(-1)[0].data;
+    expect(data.skippedDates).toEqual([]);
+  });
+
+  it("doesn't flag yesterday as missed once today is skipped", async () => {
+    const today = new Date('2026-09-04T09:00:00.000Z');
+    (prisma.task.findMany as jest.Mock).mockResolvedValue([
+      {
+        id: '1',
+        recurrence: Recurrence.daily,
+        dueDate: new Date('2026-09-01T00:00:00.000Z'),
+        recurrenceEndDate: null,
+        completedDates: [],
+        missedDates: [],
+        skippedDates: [new Date('2026-09-04T00:00:00.000Z')],
+        lastResolvedMissedOccurrence: null,
+      },
+    ]);
+    (prisma.task.update as jest.Mock).mockClear();
+    await (
+      service as unknown as { detectMissedOccurrences(b: string, t: Date): Promise<unknown> }
+    ).detectMissedOccurrences('b1', today);
+    expect(prisma.task.update).not.toHaveBeenCalled();
+  });
+
+  it('drops a skipped day from the series', () => {
+    const series = {
+      recurrence: Recurrence.daily,
+      dueDate: new Date('2026-09-01T00:00:00.000Z'),
+      recurrenceEndDate: null,
+      skippedDates: [new Date('2026-09-03T00:00:00.000Z')],
+    };
+    expect(occursOn(series, new Date('2026-09-03T00:00:00.000Z'))).toBe(false);
+    expect(occursOn(series, new Date('2026-09-04T00:00:00.000Z'))).toBe(true);
   });
 
   it('does not double-add an already-ticked day', async () => {
