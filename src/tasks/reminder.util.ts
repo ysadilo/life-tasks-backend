@@ -85,11 +85,11 @@ const UK_DAYS = { one: 'день', few: 'дні', many: 'днів', other: 'дн
 
 export function reminderBody(daysBefore: number, language: Language): string {
   if (language === 'uk') {
-    if (daysBefore === 0) return 'Термін сьогодні';
-    if (daysBefore === 1) return 'Термін завтра';
-    return `Термін через ${daysBefore} ${UK_DAYS[new Intl.PluralRules('uk').select(daysBefore)]}`;
+    if (daysBefore === 0) return 'Заплановано на сьогодні';
+    if (daysBefore === 1) return 'Заплановано на завтра';
+    return `Заплановано через ${daysBefore} ${UK_DAYS[new Intl.PluralRules('uk').select(daysBefore)]}`;
   }
-  if (daysBefore === 0) return 'Due today';
-  if (daysBefore === 1) return 'Due tomorrow';
-  return `Due in ${daysBefore} days`;
+  if (daysBefore === 0) return 'Planned for today';
+  if (daysBefore === 1) return 'Planned for tomorrow';
+  return `Planned in ${daysBefore} days`;
 }

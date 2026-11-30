@@ -122,6 +122,79 @@ describe('TasksService due-today promotion', () => {
   });
 });
 
+describe('TasksService planned day follows moves', () => {
+  const day = new Date('2026-11-30T00:00:00.000Z');
+
+  it('plans a backlog task for today when it moves to Today', async () => {
+    (prisma.task.findUnique as jest.Mock).mockResolvedValue({ id: '1', status: TaskStatus.backlog, dueDate: null });
+    const data = await service.update('1', { status: TaskStatus.today }, undefined, day);
+    expect(data.dueDate).toEqual(day);
+    expect(data.lastNotifiedFor).toBeNull();
+  });
+
+  it('replans a future-dated task for today when pulled in early', async () => {
+    (prisma.task.findUnique as jest.Mock).mockResolvedValue({
+      id: '1',
+      status: TaskStatus.backlog,
+      dueDate: new Date('2026-12-05'),
+    });
+    const data = await service.update('1', { status: TaskStatus.today }, undefined, day);
+    expect(data.dueDate).toEqual(day);
+  });
+
+  it('plans a triaged task for today', async () => {
+    (prisma.task.findUnique as jest.Mock).mockResolvedValue({ id: '1', status: TaskStatus.needs_triage });
+    const data = await service.update('1', { status: TaskStatus.today }, undefined, day);
+    expect(data.dueDate).toEqual(day);
+  });
+
+  it('keeps the date when a done task is reopened', async () => {
+    (prisma.task.findUnique as jest.Mock).mockResolvedValue({ id: '1', status: TaskStatus.done });
+    const data = await service.update('1', { status: TaskStatus.today }, undefined, day);
+    expect('dueDate' in data).toBe(false);
+  });
+
+  it('clears the date when a Today task goes to Backlog, and does not bounce back', async () => {
+    (prisma.task.findUnique as jest.Mock).mockResolvedValue({ id: '1', status: TaskStatus.today, dueDate: day });
+    const data = await service.update('1', { status: TaskStatus.backlog }, undefined, day);
+    expect(data.dueDate).toBeNull();
+    expect(data.status).toBe(TaskStatus.backlog);
+  });
+
+  it('keeps an explicit date sent with the move (reschedule)', async () => {
+    (prisma.task.findUnique as jest.Mock).mockResolvedValue({ id: '1', status: TaskStatus.today, dueDate: day });
+    const data = await service.update('1', { status: TaskStatus.backlog, dueDate: '2026-12-03' }, undefined, day);
+    expect(data.dueDate).toBe('2026-12-03');
+    expect(data.status).toBe(TaskStatus.backlog);
+  });
+
+  it('sends a task added to Today for tomorrow to the Backlog instead', () => {
+    service.create(
+      'b1',
+      { title: 'Buy milk', dueDate: '2026-12-01', status: TaskStatus.today, todayDate: day.toISOString() },
+      day
+    );
+    const data = (prisma.task.create as jest.Mock).mock.calls[0][0].data;
+    expect(data.status).toBe(TaskStatus.backlog);
+    expect(data.todayDate).toBeNull();
+    expect(data.dueDate).toBe('2026-12-01');
+  });
+
+  it('moves a Today task to the Backlog when its date is changed to a later day', async () => {
+    (prisma.task.findUnique as jest.Mock).mockResolvedValue({ id: '1', status: TaskStatus.today, dueDate: day });
+    const data = await service.update('1', { dueDate: '2026-12-04' }, undefined, day);
+    expect(data.status).toBe(TaskStatus.backlog);
+    expect(data.todayDate).toBeNull();
+  });
+
+  it('rolls a past planned day forward to today on promotion', () => {
+    service.create('b1', { title: 'Late', dueDate: '2026-11-20', status: TaskStatus.backlog }, day);
+    const data = (prisma.task.create as jest.Mock).mock.calls[0][0].data;
+    expect(data.status).toBe(TaskStatus.today);
+    expect(data.dueDate).toEqual(day);
+  });
+});
+
 describe('TasksService recurrence needs a start date', () => {
   it('rejects creating a recurring task without a dueDate', () => {
     expect(() => service.create('b1', { title: 'x', recurrence: Recurrence.daily })).toThrow(/start date/);
@@ -176,7 +249,11 @@ describe('TasksService today→triage rollover', () => {
         recurrence: null,
         dueDate: { lte: new Date('2026-09-22T00:00:00.000Z') },
       },
-      data: { status: TaskStatus.today, todayDate: new Date('2026-09-22T00:00:00.000Z') },
+      data: {
+        status: TaskStatus.today,
+        todayDate: new Date('2026-09-22T00:00:00.000Z'),
+        dueDate: new Date('2026-09-22T00:00:00.000Z'),
+      },
     });
   });
 

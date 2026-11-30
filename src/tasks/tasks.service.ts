@@ -92,7 +92,7 @@ export class TasksService {
     const day = startOfUTCDay(today);
     await this.prisma.task.updateMany({
       where: { boardId, status: TaskStatus.backlog, recurrence: null, dueDate: { lte: day } },
-      data: { status: TaskStatus.today, todayDate: day },
+      data: { status: TaskStatus.today, todayDate: day, dueDate: day },
     });
   }
 
@@ -147,8 +147,8 @@ export class TasksService {
       // A recurring series is not a board item; keep it off Today / Done.
       data = { ...data, status: TaskStatus.backlog, todayDate: null };
     } else {
-      const promo = this.dueTodayPromotion(data.dueDate, (data.status as TaskStatus) ?? TaskStatus.backlog, today);
-      if (promo) data = { ...data, ...promo };
+      const placed = this.placeByPlannedDay(data.dueDate, (data.status as TaskStatus) ?? TaskStatus.backlog, today);
+      if (placed) data = { ...data, ...placed };
     }
     const insert = () => this.prisma.task.create({ data: { ...data, boardId } });
     return data.assigneeId ? this.assertAssignable(boardId, data.assigneeId).then(insert) : insert();
@@ -163,16 +163,28 @@ export class TasksService {
     if (!member) throw new BadRequestException('Assignee is not a member of this board.');
   }
 
-  /** A one-off task due today (or earlier) belongs on Today, not the backlog. */
-  private dueTodayPromotion(
+  /**
+   * A one-off task's planned day decides its list: a later day waits in the Backlog (it comes
+   * back on that day), today or earlier belongs on Today — a past day rolls forward to today
+   * rather than reading as overdue. Triage and Done keep their date as is.
+   */
+  private placeByPlannedDay(
     dueDate: Prisma.TaskUncheckedCreateWithoutBoardInput['dueDate'],
     status: TaskStatus,
     now: Date
-  ): { status: TaskStatus; todayDate: Date } | null {
-    if (!dueDate || status !== TaskStatus.backlog) return null;
+  ): { status?: TaskStatus; todayDate?: Date | null; dueDate?: Date } | null {
+    if (!dueDate) return null;
     const today = startOfUTCDay(now);
-    if (startOfUTCDay(new Date(dueDate as string)) > today) return null;
-    return { status: TaskStatus.today, todayDate: today };
+    const planned = startOfUTCDay(new Date(dueDate as string));
+    switch (status) {
+      case TaskStatus.backlog:
+        return planned > today ? null : { status: TaskStatus.today, todayDate: today, dueDate: today };
+      case TaskStatus.today:
+        if (planned > today) return { status: TaskStatus.backlog, todayDate: null };
+        return planned < today ? { dueDate: today } : null;
+      default:
+        return null;
+    }
   }
 
   async update(id: string, dto: UpdateTaskDto, boardId?: string, today = new Date()) {
@@ -210,19 +222,27 @@ export class TasksService {
       notifyTimeZone: 'notifyTimeZone' in dto ? dto.notifyTimeZone : current.notifyTimeZone,
     });
     if (reminderError) throw new BadRequestException(reminderError);
+    // A one-off task's date is the day it's planned for: taking it into Today (from Backlog or
+    // Triage, not reopening a done one) plans it for today; sending it to Backlog unplans it.
+    // An explicit dueDate in the same request (e.g. reschedule) wins.
+    if (!recurrence && dto.status && dto.status !== current.status && !('dueDate' in dto)) {
+      if (dto.status === TaskStatus.backlog) data.dueDate = null;
+      else if (dto.status === TaskStatus.today && current.status !== TaskStatus.done)
+        data.dueDate = startOfUTCDay(today);
+    }
     // A new reminder setting or due date re-arms the reminder.
-    if (['notifyDaysBefore', 'notifyTime', 'notifyTimeZone', 'dueDate'].some((k) => k in dto)) {
+    if (['notifyDaysBefore', 'notifyTime', 'notifyTimeZone', 'dueDate'].some((k) => k in data)) {
       data.lastNotifiedFor = null;
     }
     if (recurrence) {
       data = { ...data, status: TaskStatus.backlog, todayDate: null };
     } else {
-      const promo = this.dueTodayPromotion(
+      const placed = this.placeByPlannedDay(
         ('dueDate' in data ? data.dueDate : current.dueDate) as Prisma.TaskUncheckedCreateWithoutBoardInput['dueDate'],
         (data.status as TaskStatus) ?? current.status,
         today
       );
-      if (promo) data = { ...data, ...promo };
+      if (placed) data = { ...data, ...placed };
     }
 
     if (typeof data.status === 'string' && data.status !== current.status) {
