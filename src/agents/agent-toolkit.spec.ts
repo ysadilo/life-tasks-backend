@@ -18,7 +18,7 @@ const connection = (over: Partial<AgentConnection> = {}): AgentConnection => ({
 });
 
 async function connect(conn: AgentConnection) {
-  const task = { id: 't1', boardId: 'b1', title: 'Book flights', status: 'backlog', areaId: 'a1', priority: 'P2' };
+  const task = { id: 't1', boardId: 'b1', title: 'Book flights', status: 'backlog', areaId: 'a1', priority: 'medium' };
   const deps = {
     prisma: {
       board: { findMany: jest.fn().mockResolvedValue([{ id: 'b1', name: 'Yana', shared: false }]) },
@@ -59,7 +59,7 @@ describe('AgentToolkit', () => {
 
   it('adds a task labelled with the agent, resolves the area by name and logs it', async () => {
     const { deps, call } = await connect(connection());
-    const result = await call('create_task', { title: 'Book flights', area: 'social', priority: 'P2' });
+    const result = await call('create_task', { title: 'Book flights', area: 'social', priority: 'medium' });
 
     expect(result.isError).toBeFalsy();
     expect(deps.tasks.create).toHaveBeenCalledWith(
@@ -67,7 +67,7 @@ describe('AgentToolkit', () => {
       expect.objectContaining({ title: 'Book flights', areaId: 'a1', createdVia: 'Claude' })
     );
     expect(deps.agents.record).toHaveBeenCalledWith('c1', [
-      expect.objectContaining({ kind: 'added', detail: 'to Backlog · P2 · Social' }),
+      expect.objectContaining({ kind: 'added', detail: 'to Backlog · Medium priority · Social' }),
     ]);
   });
 
