@@ -15,8 +15,8 @@ describe('NotificationsService', () => {
     const service = new NotificationsService(prisma);
     await service.notifyBoard('b1', 'u1', null, () => ({ title: 't', body: 'b', tag: 't', url: '/' }));
     expect(findMany).not.toHaveBeenCalled();
-    // Off until the user turns it on.
-    expect(await service.config('u1')).toEqual({ publicKey: null, enabled: false });
+    // On by default; a device still needs the browser's permission before anything reaches it.
+    expect(await service.config('u1')).toEqual({ publicKey: null, enabled: true });
   });
 
   it('rejects a non-boolean master switch', async () => {
