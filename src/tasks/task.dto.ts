@@ -59,6 +59,8 @@ export class UpdateTaskDto {
   /** Optional check-in for the ticked occurrence (Reflect on a recurring task). */
   occurrenceFeeling?: Feeling | null;
   occurrenceMinutes?: number | null;
+  /** Skip / un-skip the `occurrenceDate` day instead of ticking it ("Skip today"). */
+  occurrenceSkipped?: boolean;
 
   // Resolve a recurring task's flagged missed occurrence (also mutually exclusive
   // with the fields above).

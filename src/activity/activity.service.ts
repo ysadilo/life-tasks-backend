@@ -12,7 +12,8 @@ export interface ActivityEvent {
 /** What a task update means for the feed: finishing it and/or handing it to someone. */
 export function eventsForUpdate(before: Task, after: Task, dto: UpdateTaskDto): ActivityEvent[] {
   const events: ActivityEvent[] = [];
-  const finishedOccurrence = dto.occurrenceDate !== undefined && dto.occurrenceDone !== false;
+  const finishedOccurrence =
+    dto.occurrenceDate !== undefined && dto.occurrenceSkipped === undefined && dto.occurrenceDone !== false;
   const finishedTask = before.status !== TaskStatus.done && after.status === TaskStatus.done;
   if (finishedOccurrence || finishedTask) events.push({ type: ActivityType.finished });
   if (before.assigneeId !== after.assigneeId) {
