@@ -128,8 +128,9 @@ model UserPreference {
   backlogGroupBy TaskGroupBy @default(area)
   // Master switch for AI agents (Settings > AI agents); off blocks every connected agent.
   agentsEnabled  Boolean     @default(true)
-  // Master switch for push (Settings); off until the user turns it on. Off silences every push.
-  notificationsEnabled Boolean @default(false)
+  // Master switch for push (Settings); on by default, but a device only gets pushes once its browser
+  // permission is granted (consent). Off silences every push.
+  notificationsEnabled Boolean @default(true)
   updatedAt      DateTime    @updatedAt
 }
 

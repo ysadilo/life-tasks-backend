@@ -41,7 +41,7 @@ export class NotificationsService {
       where: { userId },
       select: { notificationsEnabled: true },
     });
-    return { publicKey: this.enabled ? this.publicKey : null, enabled: row?.notificationsEnabled ?? false };
+    return { publicKey: this.enabled ? this.publicKey : null, enabled: row?.notificationsEnabled ?? true };
   }
 
   async setEnabled(userId: string, enabled: boolean) {
@@ -125,7 +125,11 @@ export class NotificationsService {
   private async send(userId: string, build: (language: Language) => PushPayload) {
     try {
       const subscriptions = await this.prisma.pushSubscription.findMany({
-        where: { userId, user: { preferences: { notificationsEnabled: true } } },
+        // No preferences row means the default: on.
+        where: {
+          userId,
+          user: { OR: [{ preferences: { is: null } }, { preferences: { is: { notificationsEnabled: true } } }] },
+        },
       });
       await Promise.all(
         subscriptions.map(async ({ id, endpoint, p256dh, auth, language }) => {
