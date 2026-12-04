@@ -23,6 +23,14 @@ export function normalizeLifeAreas(raw: unknown): string[] {
   return names.length ? names.slice(0, MAX_LIFE_AREAS) : DEFAULT_LIFE_AREAS;
 }
 
+/** The writes that make member `to` the board's owner; run them inside the caller's transaction. */
+export function handOverBoard(prisma: PrismaService, boardId: string, to: string) {
+  return [
+    prisma.board.update({ where: { id: boardId }, data: { ownerId: to } }),
+    prisma.boardMember.update({ where: { boardId_userId: { boardId, userId: to } }, data: { role: BoardRole.owner } }),
+  ];
+}
+
 @Injectable()
 export class BoardsService {
   constructor(
@@ -183,6 +191,24 @@ export class BoardsService {
     await this.prisma.$transaction([
       this.prisma.task.updateMany({ where: { boardId, assigneeId: userId }, data: { assigneeId: null } }),
       this.prisma.boardMember.delete({ where: { boardId_userId: { boardId, userId } } }),
+    ]);
+  }
+
+  /** The owner hands the board to another member and stays on as a member. */
+  async transferOwnership(boardId: string, ownerId: string, newOwnerId: string) {
+    await this.ownedBoard(boardId, ownerId);
+    if (newOwnerId === ownerId) throw new BadRequestException('You already own this board.');
+    const member = await this.prisma.boardMember.findUnique({
+      where: { boardId_userId: { boardId, userId: newOwnerId } },
+    });
+    if (!member) throw new BadRequestException('The new owner must be a member of this board.');
+    await this.prisma.$transaction([
+      ...handOverBoard(this.prisma, boardId, newOwnerId),
+      this.prisma.boardMember.update({
+        where: { boardId_userId: { boardId, userId: ownerId } },
+        data: { role: BoardRole.member },
+      }),
+      // Pending invites and the join link stay valid; the new owner manages them from here.
     ]);
   }
 

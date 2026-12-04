@@ -14,3 +14,8 @@ export class InviteDto {
 export class RenameBoardDto {
   name!: string;
 }
+
+export class TransferOwnershipDto {
+  /** userId of the member who becomes owner. */
+  userId!: string;
+}

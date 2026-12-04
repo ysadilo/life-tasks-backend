@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { BoardRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ImagesService } from '../images/images.service';
+import { handOverBoard } from '../boards/boards.service';
 
 /** `boardId → userId` for each shared board the owner hands over instead of deleting. */
 export type HandOver = Record<string, string>;
@@ -31,13 +31,7 @@ export class AccountService {
     const deleted = user.ownedBoards.filter((b) => !(b.id in handOver));
 
     await this.prisma.$transaction([
-      ...handedIds.flatMap((boardId) => [
-        this.prisma.board.update({ where: { id: boardId }, data: { ownerId: handOver[boardId] } }),
-        this.prisma.boardMember.update({
-          where: { boardId_userId: { boardId, userId: handOver[boardId] } },
-          data: { role: BoardRole.owner },
-        }),
-      ]),
+      ...handedIds.flatMap((boardId) => handOverBoard(this.prisma, boardId, handOver[boardId])),
       this.prisma.board.deleteMany({ where: { id: { in: deleted.map((b) => b.id) } } }),
       // Invites addressed to them; the ones they sent cascade with the user.
       this.prisma.boardInvite.deleteMany({ where: { email: { equals: user.email, mode: 'insensitive' } } }),
