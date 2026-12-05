@@ -25,6 +25,18 @@ function startOfUTCDay(date: Date): Date {
   return d;
 }
 
+/**
+ * When a task counts as finished: now, except a leftover sorted out of Triage as done, which credits the day it sat
+ * on Today (`todayDate`) rather than the day it was sorted.
+ * ponytail: noon UTC of that day lands on the right local date for UTC-11…+11; store the user's zone if +12…+14 matter.
+ */
+function completionDay(task: Pick<Task, 'status' | 'todayDate'>): Date {
+  if (task.status !== TaskStatus.needs_triage || !task.todayDate) return new Date();
+  const noon = startOfUTCDay(task.todayDate);
+  noon.setUTCHours(12);
+  return noon;
+}
+
 @Injectable()
 export class TasksService {
   constructor(private readonly prisma: PrismaService) {}
@@ -258,11 +270,13 @@ export class TasksService {
     }
 
     if (typeof data.status === 'string' && data.status !== current.status) {
-      data.completedAt = data.status === TaskStatus.done ? new Date() : null;
+      data.completedAt = data.status === TaskStatus.done ? completionDay(current) : null;
       // The check-in belongs to the completion: reopening a task discards it.
       if (data.status !== TaskStatus.done) data = { ...data, feeling: null, actualMinutes: null };
-      // Entering Today stamps the day it was taken in work (drives rollover and the calendar).
+      // Entering Today stamps the day it was taken in work (drives rollover and the calendar); a dropped task
+      // keeps the day it sat on Today, or takes today when it never had one, so the calendar can still show it.
       if (data.status === TaskStatus.today && !('todayDate' in dto)) data.todayDate = startOfUTCDay(today);
+      if (data.status === TaskStatus.dropped && !current.todayDate) data.todayDate = startOfUTCDay(today);
     }
     return this.prisma.task.update({ where: { id }, data });
   }

@@ -12,6 +12,8 @@ enum TaskStatus {
   today
   needs_triage
   done
+  // Dropped from Triage: kept (not deleted) on the day it sat on Today (todayDate), never counted as done.
+  dropped
 }
 
 // What a connected AI agent (MCP client) is allowed to do; managed in Settings > AI agents.
