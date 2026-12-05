@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { BoardsService } from './boards.service';
-import { CreateBoardDto, InviteDto, RenameBoardDto } from './board.dto';
+import { CreateBoardDto, InviteDto, RenameBoardDto, TransferOwnershipDto } from './board.dto';
 import { ImageKeyDto } from '../images/image.dto';
 import { Auth0AuthGuard } from '../auth/auth0-auth.guard';
 import { AccessToken, CurrentUser } from '../auth/current-user.decorator';
@@ -70,6 +70,12 @@ export class BoardsController {
   @Patch(':id')
   rename(@CurrentUser() userId: string, @Param('id') id: string, @Body() dto: RenameBoardDto) {
     return this.boards.rename(id, userId, dto.name);
+  }
+
+  @Put(':id/owner')
+  @HttpCode(204)
+  async transferOwnership(@CurrentUser() userId: string, @Param('id') id: string, @Body() dto: TransferOwnershipDto) {
+    await this.boards.transferOwnership(id, userId, dto.userId);
   }
 
   @Post(':id/cover/upload-url')

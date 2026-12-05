@@ -135,6 +135,43 @@ describe('BoardsService management', () => {
   });
 });
 
+describe('BoardsService.transferOwnership', () => {
+  const board = { id: 'b1', ownerId: 'owner' };
+  const prismaWith = (member: unknown) =>
+    ({
+      board: { findUnique: jest.fn().mockResolvedValue(board), update: jest.fn().mockReturnValue('b') },
+      boardMember: { findUnique: jest.fn().mockResolvedValue(member), update: jest.fn().mockReturnValue('m') },
+      $transaction: jest.fn().mockResolvedValue([]),
+    }) as unknown as PrismaService;
+
+  it('only the owner can transfer, and only to another member', async () => {
+    await expect(boardsService(prismaWith({})).transferOwnership('b1', 'someone', 'max')).rejects.toThrow(
+      'Only the owner'
+    );
+    await expect(boardsService(prismaWith({})).transferOwnership('b1', 'owner', 'owner')).rejects.toThrow(
+      'already own'
+    );
+    await expect(boardsService(prismaWith(null)).transferOwnership('b1', 'owner', 'max')).rejects.toThrow(
+      'must be a member'
+    );
+  });
+
+  it('swaps the roles and the board owner', async () => {
+    const prisma = prismaWith({ role: 'member' });
+    await boardsService(prisma).transferOwnership('b1', 'owner', 'max');
+    expect(prisma.board.update).toHaveBeenCalledWith({ where: { id: 'b1' }, data: { ownerId: 'max' } });
+    expect(prisma.boardMember.update).toHaveBeenCalledWith({
+      where: { boardId_userId: { boardId: 'b1', userId: 'max' } },
+      data: { role: 'owner' },
+    });
+    expect(prisma.boardMember.update).toHaveBeenCalledWith({
+      where: { boardId_userId: { boardId: 'b1', userId: 'owner' } },
+      data: { role: 'member' },
+    });
+    expect(prisma.$transaction).toHaveBeenCalled();
+  });
+});
+
 describe('BoardsService.findForUser counts', () => {
   it("adds today / backlog / for-you counts per board, with today's open recurring occurrences, zero when absent", async () => {
     const groupBy = jest
