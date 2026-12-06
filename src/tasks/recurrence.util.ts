@@ -17,15 +17,22 @@ function startOfUTCDay(date: Date): Date {
   return d;
 }
 
+/** Whole Monday-to-Sunday weeks from `start`'s week to `day`'s. */
+function weeksBetween(start: Date, day: Date): number {
+  const monday = (d: Date) => d.getTime() - ((d.getUTCDay() + 6) % 7) * DAY;
+  return Math.round((monday(day) - monday(start)) / (7 * DAY));
+}
+
 function monthsBetween(start: Date, day: Date): number {
   return (day.getUTCFullYear() - start.getUTCFullYear()) * 12 + day.getUTCMonth() - start.getUTCMonth();
 }
 
-function matchesCustom(day: Date, start: Date, interval: number, unit: RecurrenceUnit): boolean {
+function matchesCustom(day: Date, start: Date, interval: number, unit: RecurrenceUnit, days: number[]): boolean {
   switch (unit) {
     case RecurrenceUnit.day:
       return Math.round((day.getTime() - start.getTime()) / DAY) % interval === 0;
     case RecurrenceUnit.week:
+      if (days.length) return days.includes(day.getUTCDay()) && weeksBetween(start, day) % interval === 0;
       return Math.round((day.getTime() - start.getTime()) / DAY) % (7 * interval) === 0;
     case RecurrenceUnit.month:
       // ponytail: like `monthly`, a series anchored on the 29th–31st skips shorter months.
@@ -46,6 +53,23 @@ export function customRecurrenceError(
   return null;
 }
 
+/** Only weekly series and custom weeks keep weekdays: sorted, unique, each 0–6. Anything else keeps none. */
+export function normalizeRecurrenceDays(
+  recurrence: Recurrence | null | undefined,
+  unit: RecurrenceUnit | null | undefined,
+  days: number[] | null | undefined
+): number[] {
+  const weekly = recurrence === Recurrence.weekly || (recurrence === Recurrence.custom && unit === RecurrenceUnit.week);
+  return weekly ? [...new Set(days ?? [])].sort((a, b) => a - b) : [];
+}
+
+/** Why a list of weekdays is invalid, or null. */
+export function recurrenceDaysError(days: unknown): string | null {
+  if (days == null) return null;
+  const valid = Array.isArray(days) && days.every((d) => Number.isInteger(d) && d >= 0 && d <= 6);
+  return valid ? null : 'recurrenceDays must be weekday numbers from 0 (Sunday) to 6 (Saturday).';
+}
+
 function matchesRule(day: Date, start: Date, task: RecurringTaskLike): boolean {
   const r = task.recurrence!;
   const diffDays = Math.round((day.getTime() - start.getTime()) / DAY);
@@ -55,13 +79,19 @@ function matchesRule(day: Date, start: Date, task: RecurringTaskLike): boolean {
     case Recurrence.weekdays:
       return day.getUTCDay() >= 1 && day.getUTCDay() <= 5;
     case Recurrence.weekly:
-      return diffDays % 7 === 0;
+      return task.recurrenceDays?.length ? task.recurrenceDays.includes(day.getUTCDay()) : diffDays % 7 === 0;
     case Recurrence.biweekly:
       return diffDays % 14 === 0;
     case Recurrence.monthly:
       return day.getUTCDate() === start.getUTCDate();
     case Recurrence.custom:
-      return matchesCustom(day, start, task.recurrenceInterval ?? 1, task.recurrenceUnit ?? RecurrenceUnit.day);
+      return matchesCustom(
+        day,
+        start,
+        task.recurrenceInterval ?? 1,
+        task.recurrenceUnit ?? RecurrenceUnit.day,
+        task.recurrenceDays ?? []
+      );
   }
 }
 
@@ -69,6 +99,7 @@ interface RecurringTaskLike {
   recurrence: Recurrence | null;
   recurrenceInterval?: number | null;
   recurrenceUnit?: RecurrenceUnit | null;
+  recurrenceDays?: number[];
   dueDate: Date | null;
   recurrenceEndDate: Date | null;
   extraTodayDates?: Date[];

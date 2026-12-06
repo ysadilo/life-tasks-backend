@@ -2,7 +2,14 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma, Recurrence, RecurrenceUnit, Task, TaskStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ResolveMissedAction, UpdateTaskDto } from './task.dto';
-import { customRecurrenceError, isSkippedOn, occursOn, previousOccurrenceBefore } from './recurrence.util';
+import {
+  customRecurrenceError,
+  isSkippedOn,
+  normalizeRecurrenceDays,
+  occursOn,
+  previousOccurrenceBefore,
+  recurrenceDaysError,
+} from './recurrence.util';
 import { notifyError } from './reminder.util';
 
 export interface FindTasksFilter {
@@ -142,8 +149,14 @@ export class TasksService {
       throw new BadRequestException('A recurring task needs a start date (dueDate).');
     }
     const customError =
-      customRecurrenceError(data.recurrence, data.recurrenceInterval, data.recurrenceUnit) ?? notifyError(data);
+      customRecurrenceError(data.recurrence, data.recurrenceInterval, data.recurrenceUnit) ??
+      recurrenceDaysError(data.recurrenceDays) ??
+      notifyError(data);
     if (customError) throw new BadRequestException(customError);
+    data = {
+      ...data,
+      recurrenceDays: normalizeRecurrenceDays(data.recurrence, data.recurrenceUnit, data.recurrenceDays as number[]),
+    };
     if (data.recurrence) {
       // A recurring series is not a board item; keep it off Today / Done.
       data = { ...data, status: TaskStatus.backlog, todayDate: null };
@@ -222,12 +235,22 @@ export class TasksService {
     if (recurrence && !dueDate) {
       throw new BadRequestException('A recurring task needs a start date (dueDate).');
     }
-    const customError = customRecurrenceError(
-      recurrence as Recurrence | null,
-      ('recurrenceInterval' in data ? data.recurrenceInterval : current.recurrenceInterval) as number | null,
-      ('recurrenceUnit' in data ? data.recurrenceUnit : current.recurrenceUnit) as RecurrenceUnit | null
-    );
+    const unit = ('recurrenceUnit' in data ? data.recurrenceUnit : current.recurrenceUnit) as RecurrenceUnit | null;
+    const customError =
+      customRecurrenceError(
+        recurrence as Recurrence | null,
+        ('recurrenceInterval' in data ? data.recurrenceInterval : current.recurrenceInterval) as number | null,
+        unit
+      ) ?? recurrenceDaysError(dto.recurrenceDays);
     if (customError) throw new BadRequestException(customError);
+    if ('recurrence' in data || 'recurrenceUnit' in data || 'recurrenceDays' in data) {
+      // Weekdays belong to the cadence: changing it away from weekly clears them.
+      data.recurrenceDays = normalizeRecurrenceDays(
+        recurrence as Recurrence | null,
+        unit,
+        dto.recurrenceDays ?? current.recurrenceDays
+      );
+    }
     const reminderError = notifyError({
       notifyDaysBefore: 'notifyDaysBefore' in dto ? dto.notifyDaysBefore : current.notifyDaysBefore,
       notifyTime: 'notifyTime' in dto ? dto.notifyTime : current.notifyTime,

@@ -64,6 +64,7 @@ export function reminderDay(
       | 'recurrence'
       | 'recurrenceInterval'
       | 'recurrenceUnit'
+      | 'recurrenceDays'
       | 'recurrenceEndDate'
       | 'completedDates'
     >,
