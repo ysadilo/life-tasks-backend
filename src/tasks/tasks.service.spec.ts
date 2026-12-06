@@ -479,3 +479,28 @@ describe('TasksService assignee', () => {
     expect(prisma.boardMember.findUnique).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('TasksService recurrenceDays', () => {
+  it('clears the weekdays when a weekly series becomes daily', async () => {
+    (prisma.task.findUnique as jest.Mock).mockResolvedValue({
+      id: '1',
+      status: TaskStatus.backlog,
+      recurrence: Recurrence.weekly,
+      recurrenceDays: [1, 4],
+      dueDate: new Date('2026-12-07'),
+    });
+    const data = await service.update('1', { recurrence: Recurrence.daily });
+    expect(data.recurrenceDays).toEqual([]);
+  });
+
+  it('rejects a weekday out of range', () => {
+    expect(() =>
+      service.create('b1', {
+        title: 'Gym',
+        recurrence: Recurrence.weekly,
+        dueDate: new Date('2026-12-07'),
+        recurrenceDays: [9],
+      })
+    ).toThrow('recurrenceDays');
+  });
+});

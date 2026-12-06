@@ -294,6 +294,7 @@ export class AgentToolkit {
             recurrence: task.recurrence,
             recurrenceInterval: task.recurrenceInterval,
             recurrenceUnit: task.recurrenceUnit,
+            recurrenceDays: task.recurrenceDays,
             recurrenceEndDate: isoDay(task.recurrenceEndDate),
             completedDates: task.completedDates.map((d) => isoDay(d)),
           }),

@@ -20,6 +20,8 @@ export class CreateTaskDto {
   /** Only for `recurrence: custom`: repeat every `recurrenceInterval` × `recurrenceUnit`. */
   recurrenceInterval?: number;
   recurrenceUnit?: RecurrenceUnit;
+  /** Only for `weekly` and custom weeks: the weekdays it falls on (0 = Sunday). */
+  recurrenceDays?: number[];
   recurrenceEndDate?: string;
   /** Reminder: days before the due date (0 = on the day); null/absent = no reminder. */
   notifyDaysBefore?: number | null;
@@ -47,6 +49,7 @@ export class UpdateTaskDto {
   recurrence?: Recurrence | null;
   recurrenceInterval?: number | null;
   recurrenceUnit?: RecurrenceUnit | null;
+  recurrenceDays?: number[];
   recurrenceEndDate?: string | null;
   notifyDaysBefore?: number | null;
   notifyTime?: string | null;

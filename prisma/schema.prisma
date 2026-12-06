@@ -280,6 +280,9 @@ model Task {
   recurrence                   Recurrence?
   recurrenceInterval           Int?
   recurrenceUnit               RecurrenceUnit?
+  // Weekdays (0 = Sunday … 6 = Saturday) a `weekly` or every-N-`week` series falls on;
+  // empty = the start date's own weekday.
+  recurrenceDays               Int[]           @default([])
   recurrenceEndDate            DateTime?
   completedDates               DateTime[]      @default([])
   // Occurrence days skipped ("Skip today"): not done, just not happening — the day
