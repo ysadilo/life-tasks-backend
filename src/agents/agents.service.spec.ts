@@ -98,7 +98,7 @@ describe('AgentsService approval and revoking', () => {
     agentConnection: { findUnique: jest.fn(), findFirst: jest.fn(), upsert: jest.fn(), update: jest.fn() },
     user: { findUnique: jest.fn() },
     board: { findMany: jest.fn() },
-    boardMember: { count: jest.fn() },
+    boardMember: { findMany: jest.fn() },
     oAuthToken: { deleteMany: jest.fn() },
     $transaction: jest.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
   };
@@ -120,7 +120,7 @@ describe('AgentsService approval and revoking', () => {
 
   it("saves the user's choice, and re-enables a revoked connection", async () => {
     prisma.user.findUnique.mockResolvedValue({ id: 'u1' });
-    prisma.boardMember.count.mockResolvedValue(1);
+    prisma.boardMember.findMany.mockResolvedValue([{ boardId: 'b1' }]);
     prisma.agentConnection.upsert.mockImplementation((args) => Promise.resolve(args));
 
     await service.authorize('u1', 'client-1', 'claude-ai', { permissions: ['read', 'edit'], boardIds: ['b1'] });
@@ -133,6 +133,22 @@ describe('AgentsService approval and revoking', () => {
       clientId: 'client-1',
       permissions: ['read', 'edit'],
       boardIds: ['b1'],
+    });
+  });
+
+  it('adds a new board even when the list still holds one the user deleted or left', async () => {
+    prisma.agentConnection.findFirst.mockResolvedValue({ id: 'a1' });
+    prisma.boardMember.findMany.mockResolvedValue([{ boardId: 'b1' }, { boardId: 'new' }]);
+
+    await service.update('u1', 'a1', { boardIds: ['b1', 'deleted', 'new'] });
+
+    expect(prisma.boardMember.findMany).toHaveBeenCalledWith({
+      where: { userId: 'u1', boardId: { in: ['b1', 'deleted', 'new'] } },
+      select: { boardId: true },
+    });
+    expect(prisma.agentConnection.update).toHaveBeenCalledWith({
+      where: { id: 'a1' },
+      data: { boardIds: ['b1', 'new'] },
     });
   });
 
