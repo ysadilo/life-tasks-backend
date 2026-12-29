@@ -2,7 +2,7 @@ import type { AgentPermission } from '@prisma/client';
 
 export class UpdateAgentDto {
   permissions?: AgentPermission[];
-  /** Boards the agent may use; each must be one the caller belongs to. */
+  /** Boards the agent may use; any the caller doesn't belong to are dropped. */
   boardIds?: string[];
 }
 

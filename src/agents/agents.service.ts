@@ -184,7 +184,7 @@ export class AgentsService {
     return this.prisma.agentConnection.update({ where: { id }, data });
   }
 
-  /** Checks a permissions / boards edit against the enum and the caller's memberships. */
+  /** Checks permissions against the enum and keeps only boards the caller belongs to. */
   private async validatedChanges(userId: string, dto: UpdateAgentDto) {
     const data: Prisma.AgentConnectionUpdateInput = {};
     if (dto.permissions !== undefined) {
@@ -198,10 +198,13 @@ export class AgentsService {
       if (!Array.isArray(dto.boardIds) || dto.boardIds.some((b) => typeof b !== 'string')) {
         throw new BadRequestException('Invalid boards.');
       }
-      const ids = [...new Set(dto.boardIds)];
-      const member = await this.prisma.boardMember.count({ where: { userId, boardId: { in: ids } } });
-      if (member !== ids.length) throw new ForbiddenException('You are not a member of one of those boards.');
-      data.boardIds = ids;
+      // Boards the user deleted or left linger in a connection's list and come back with every edit;
+      // drop them, or one stale id would block all later board changes.
+      const memberships = await this.prisma.boardMember.findMany({
+        where: { userId, boardId: { in: dto.boardIds } },
+        select: { boardId: true },
+      });
+      data.boardIds = memberships.map((m) => m.boardId);
     }
     return data;
   }
