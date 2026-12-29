@@ -28,6 +28,16 @@ describe('PhotoImportService.read', () => {
     expect(modelsCalled()).toEqual(['main-model', 'main-model', 'light-model']);
   });
 
+  it('lets the user instruction override the one-task-per-list default', async () => {
+    fetchMock.mockImplementation(async () => ok());
+    const promptFor = async (hint?: string) => {
+      await service.read(image, [], '2026-10-29', hint);
+      return JSON.parse(fetchMock.mock.lastCall[1].body).contents[0].parts[0].text as string;
+    };
+    expect(await promptFor('split by shop areas')).toMatch(/"split by shop areas"\nIt overrides the defaults/);
+    expect(await promptFor()).not.toContain('overrides');
+  });
+
   it('does not retry an error a retry cannot fix', async () => {
     fetchMock.mockImplementation(async () => fail(400));
     await expect(service.read(image, [], '2026-10-29')).rejects.toThrow(BadGatewayException);

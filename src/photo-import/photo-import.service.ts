@@ -15,13 +15,21 @@ const PROMPT = (
   today: string,
   hint?: string
 ) => `You read a photo and turn it into tasks for a personal to-do app.
+By default:
 - A list (shopping, packing, to-dos): ONE task with a short title and the lines in "checklist".
 - A letter, notice or document: ONE task whose "notes" summarise what must be done, with the key reference numbers, fees and the deadline as "dueDate".
 - A whiteboard or several separate jobs: one task per job, at most 10.
 Only fill priority, energy, effortMinutes, recurrence or area when the photo makes them clear; otherwise leave them null.
 Today is ${today}; resolve dates like "15 November" to the next such date as YYYY-MM-DD.
 "area" must be exactly one of: ${areas.join(', ') || '(none)'} — or null.
-Keep the language of the photo. Return an empty list if nothing readable is there.${hint ? `\nThe user adds: ${hint}` : ''}`;
+Keep the language of the photo. Return an empty list if nothing readable is there.${
+  hint
+    ? `
+
+The user's instruction, in any language, about this photo: "${hint}"
+It overrides the defaults above, including ONE task per list. If it asks to split or group a list (by store, department, category, person...), return a separate task per group, at most 10: name the group in the title, put its lines in "checklist", and work out the groups yourself when the photo doesn't show them. Keep every line of the list, each in exactly one group.`
+    : ''
+}`;
 
 const nullable = (type: string, extra = {}) => ({ type, nullable: true, ...extra });
 const RESPONSE_SCHEMA = {
