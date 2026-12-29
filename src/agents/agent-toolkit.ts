@@ -201,7 +201,10 @@ export class AgentToolkit {
   }
 
   private statusLabel(task: Task) {
-    return task.status === TaskStatus.today ? 'Today' : task.status === TaskStatus.done ? 'Done' : 'Backlog';
+    if (task.status === TaskStatus.today) return 'Today';
+    if (task.status === TaskStatus.done) return 'Done';
+    if (task.status === TaskStatus.dropped) return 'Dropped';
+    return 'Backlog';
   }
 
   register(server: McpServer) {
@@ -246,7 +249,7 @@ export class AgentToolkit {
           '(daily, weekly…) that occur on `date` and are not ticked off yet; they have recurring: true and an occurrenceDate.',
         inputSchema: {
           board,
-          status: z.enum(['today', 'backlog', 'needs_triage', 'done']).optional(),
+          status: z.enum(['today', 'backlog', 'needs_triage', 'done', 'dropped']).optional(),
           date,
           from: day.optional().describe('Only tasks due, done or planned on/after this day.'),
           to: day.optional().describe('Only tasks due, done or planned on/before this day.'),
@@ -475,7 +478,8 @@ export class AgentToolkit {
     server.registerTool(
       'triage_task',
       {
-        description: 'Sort one leftover into Today, Backlog, Done, or drop (delete) it.',
+        description:
+          'Sort one leftover into Today, Backlog, Done, or drop it (kept as dropped on the day it was on Today).',
         inputSchema: { id: z.string(), action: z.enum(['today', 'backlog', 'done', 'drop']) },
       },
       async ({ id, action: choice }) => {
@@ -483,8 +487,8 @@ export class AgentToolkit {
         const before = await this.ownTask(id);
         if (before.status !== TaskStatus.needs_triage) throw new Error('That task is not waiting in triage.');
         if (choice === 'drop') {
-          await tasks.remove(id, before.boardId);
-          await this.log(action('triaged', before, 'dropped'));
+          const dropped = await tasks.update(id, { status: TaskStatus.dropped }, before.boardId);
+          await this.log(action('triaged', dropped, 'dropped'));
           return this.reply({ dropped: id });
         }
         const dto: UpdateTaskDto = { status: choice as TaskStatus };
@@ -515,7 +519,7 @@ export class AgentToolkit {
             where: {
               boardId: b.id,
               recurrence: null,
-              status: { not: TaskStatus.done },
+              status: { notIn: [TaskStatus.done, TaskStatus.dropped] },
             } satisfies Prisma.TaskWhereInput,
             _count: true,
           }),

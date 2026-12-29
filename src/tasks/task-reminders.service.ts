@@ -31,7 +31,7 @@ export class TaskRemindersService implements OnModuleInit, OnModuleDestroy {
       const tasks = await this.prisma.task.findMany({
         where: {
           notifyDaysBefore: { not: null },
-          status: { not: TaskStatus.done },
+          status: { notIn: [TaskStatus.done, TaskStatus.dropped] },
           // Recurring series can be due any day; one-offs only near their due date (±1 day for time zones).
           OR: [
             { recurrence: { not: null } },
